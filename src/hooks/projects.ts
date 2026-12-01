@@ -1224,7 +1224,6 @@ FilteredMutationResult<
 	UseMutationResult<
 		void,
 		Error,
-		// TODO: Expose reason?
 		{
 			/** Public ID of relevant project.  */
 			projectId: string

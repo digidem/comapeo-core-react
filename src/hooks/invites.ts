@@ -329,7 +329,6 @@ FilteredMutationResult<
 	UseMutationResult<
 		void,
 		Error,
-		// TODO: Expose reason?
 		{
 			/** ID of invite to cancel request for. */
 			inviteId: string
@@ -344,9 +343,16 @@ FilteredMutationResult<
 			mutationFn: async ({ inviteId }) => {
 				return clientApi.inviteLinks.cancelJoinRequest(inviteId)
 			},
-			onSuccess: async (_data, _variables, _onMutateResult, context) => {
+			onSuccess: async (_data, variables, _onMutateResult, context) => {
 				context.client.invalidateQueries({
 					queryKey: getJoinRequestsQueryKey(),
+					exact: true,
+				})
+
+				context.client.invalidateQueries({
+					queryKey: getJoinRequestsByIdQueryKey({
+						inviteId: variables.inviteId,
+					}),
 				})
 			},
 		}),

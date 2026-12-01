@@ -5,6 +5,7 @@ import type { InviteApi, InviteLinkJoiner } from '@comapeo/core'
 import {
 	getErrorCode,
 	InviteDeniedByInviterError,
+	JoinProjectCancelledError,
 	JoinRequestNotFoundError,
 } from '@comapeo/core/errors.js'
 import { parseInviteURL } from '@comapeo/core/invite-urls.js'
@@ -223,6 +224,38 @@ test(
 )
 
 test.describe('invite over internet', () => {
+	test('triggers error boundary when fetching non-existent join request', async (t) => {
+		// 1. Setup
+		const invitee = setupCoreIpc()
+
+		t.onTestFinished(() => {
+			return invitee.cleanup()
+		})
+
+		const inviteeWrapper = createWrapper({
+			clientApi: invitee.client,
+			enableErrorBoundary: true,
+		})
+
+		// 2. Assert propagated render error
+		let renderError: unknown
+
+		renderHook(({ inviteId }) => useSingleJoinRequest({ inviteId }), {
+			wrapper: inviteeWrapper,
+			initialProps: { inviteId: 'non-existent' },
+			onCaughtError: (error) => {
+				renderError = error
+			},
+		})
+
+		await waitFor(() => {
+			assert.strictEqual(
+				getErrorCode(renderError),
+				JoinRequestNotFoundError.code,
+			)
+		})
+	})
+
 	test('invitee joins from URL', async (t) => {
 		// 1. Setup
 		const testnet = await createTestnet(2)
@@ -394,7 +427,7 @@ test.describe('invite over internet', () => {
 		}
 
 		const deferredJoinRequestCompleted =
-			Promise.withResolvers<InviteLinkJoiner.JoinRequestUpdate>()
+			Promise.withResolvers<InviteLinkJoiner.JoinRequest>()
 
 		invitee.manager.inviteLinks.on('join-request-update', (update) => {
 			if (update.inviteId !== createdJoinRequest.inviteId) {
@@ -438,19 +471,19 @@ test.describe('invite over internet', () => {
 		// 4. Updates to relevant read hooks
 		await waitFor(() => {
 			assert.strictEqual(manyMembersHook.result.current.data.length, 2)
-			assert.strictEqual(manyJoinRequestsHook.result.current.data.length, 0)
 
-			assert.strictEqual(
-				singleJoinRequestHook.result.current.data.status,
-				'completed',
+			assert.strictEqual(manyJoinRequestsHook.result.current.data.length, 1)
+			assert.deepStrictEqual(
+				manyJoinRequestsHook.result.current.data[0]!,
+				singleJoinRequestHook.result.current.data,
 			)
+
+			assert(singleJoinRequestHook.result.current.data.status === 'completed')
 			assert.strictEqual(
 				singleJoinRequestHook.result.current.data.projectId,
 				projectId,
 			)
 		})
-
-		// TODO: Assert error behavior when read hook is reinitialized
 	})
 
 	test('invitor denies invitee join request', async (t) => {
@@ -624,7 +657,7 @@ test.describe('invite over internet', () => {
 		}
 
 		const deferredJoinRequestDenied =
-			Promise.withResolvers<InviteLinkJoiner.JoinRequestUpdate>()
+			Promise.withResolvers<InviteLinkJoiner.JoinRequest>()
 
 		invitee.manager.inviteLinks.on('join-request-update', (update) => {
 			if (update.inviteId !== createdJoinRequest.inviteId) {
@@ -662,31 +695,19 @@ test.describe('invite over internet', () => {
 			{ timeout: 10_000 },
 		)
 
-		const joinRequestUpdatePayload = await deferredJoinRequestDenied.promise
-
-		assert.strictEqual(
-			getErrorCode(joinRequestUpdatePayload.error),
-			InviteDeniedByInviterError.code,
-		)
+		await deferredJoinRequestDenied.promise
 
 		// 4. Updates to relevant read hooks
 		await waitFor(() => {
 			assert.strictEqual(manyMembersHook.result.current.data.length, 1)
-			assert.strictEqual(manyJoinRequestsHook.result.current.data.length, 0)
+			assert.strictEqual(manyJoinRequestsHook.result.current.data.length, 1)
 
+			assert(singleJoinRequestHook.result.current.data.status === 'failed')
 			assert.strictEqual(
-				singleJoinRequestHook.result.current.data.status,
-				'failed',
+				singleJoinRequestHook.result.current.data.error,
+				InviteDeniedByInviterError.code,
 			)
-
-			// TODO: Should be enabled. Custom error fields seem to be missing...
-			// assert.strictEqual(
-			// 	getErrorCode(singleJoinRequestHook.result.current.data.error),
-			// 	InviteDeniedByInviterError.code,
-			// )
 		})
-
-		// TODO: Assert error behavior when read hook is reinitialized
 	})
 
 	test('invitor cancels specific invite link', async (t) => {
@@ -845,8 +866,6 @@ test.describe('invite over internet', () => {
 		await waitFor(() => {
 			assert.strictEqual(manyInviteLinksHook.result.current.data.length, 0)
 		})
-
-		// TODO: Assert error behavior when read hook is reinitialized
 	})
 
 	test('invitee cancels join request', { timeout: 30_000 }, async (t) => {
@@ -999,10 +1018,17 @@ test.describe('invite over internet', () => {
 
 		// 4. Updates to relevant read hooks
 		await waitFor(() => {
-			assert.strictEqual(manyJoinRequestsHook.result.current.data.length, 0)
+			assert.strictEqual(manyJoinRequestsHook.result.current.data.length, 1)
+
+			assert.deepStrictEqual(
+				manyJoinRequestsHook.result.current.data[0]!,
+				singleJoinRequestHook.result.current.data,
+			)
+
+			assert(singleJoinRequestHook.result.current.data.status === 'failed')
 			assert.strictEqual(
-				getErrorCode(singleJoinRequestHook.result.current.error),
-				JoinRequestNotFoundError.code,
+				singleJoinRequestHook.result.current.data.error,
+				JoinProjectCancelledError.code,
 			)
 		})
 	})
