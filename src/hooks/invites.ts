@@ -265,10 +265,6 @@ Pick<
 
 	const { data, error, isRefetching } = useSuspenseQuery({
 		...baseQueryOptions(),
-		// NOTE: Ensure garbage collection occurs immediately when all observers are unmounted
-		// so that newly active instances only use data from refetch.
-		// https://tanstack.com/query/latest/docs/framework/react/guides/caching
-		gcTime: 0,
 		queryKey: getJoinRequestsByIdQueryKey({ inviteId }),
 		queryFn: async () => {
 			return clientApi.inviteLinks.getJoinRequestById(inviteId)
