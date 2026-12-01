@@ -1174,7 +1174,7 @@ Parameters:
 
 ### useManyJoinRequests
 
-Get all active join requests.
+Get all join requests. This includes failed and completed requests throughout the lifetime of the corresponding session in core.
 
 | Function | Type |
 | ---------- | ---------- |
@@ -1185,9 +1185,8 @@ Get all active join requests.
 Get a specific join request.
 
 If the join request is not available when the consuming component mounts, it will trigger the closest error boundary.
-If the join request is cancelled while this hook is active, the `error` field will be populated with the relevant error from core.
-Updates from the '`join-request-update`' event are reflected in the `data` field. Updates that indicate failure are represented by
-`data.status` and `data.error`, not the top-level error field from the hook's return value.
+Updates from the '`join-request-update`' event are reflected in the `data` field.
+Updates that indicate failure are represented by `data.status` and `data.error`, not the top-level error field from the hook's return value.
 
 | Function | Type |
 | ---------- | ---------- |
@@ -1203,10 +1202,6 @@ Examples:
 ```ts
 function ErrorExample({ inviteId }) {
   const joinRequestQuery = useSingleJoinRequest({ inviteId })
-
-  if (joinRequestQuery.error) {
-    // Handle error from refetch due to write hook call (e.g. cancelling the join request)  
-  }
 
   if (joinRequestQuery.data.status === 'failed') {
     // Handle failure state based on updates happening in the background.
