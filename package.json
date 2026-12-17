@@ -70,13 +70,13 @@
 		"type-fest": "^5.9.0"
 	},
 	"peerDependencies": {
-		"@comapeo/core": "^8.0.0",
+		"@comapeo/core": "^8.0.1",
 		"@comapeo/ipc": "^11.0.1",
 		"@tanstack/react-query": "^5.102.8",
 		"react": "^18 || ^19"
 	},
 	"devDependencies": {
-		"@comapeo/core": "8.0.0",
+		"@comapeo/core": "8.0.1",
 		"@comapeo/ipc": "11.0.1",
 		"@eslint/js": "10.0.1",
 		"@ianvs/prettier-plugin-sort-imports": "4.7.1",
