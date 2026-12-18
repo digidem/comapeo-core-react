@@ -41,6 +41,7 @@ import {
 import { DEMOTILES_Z2, OSM_BRIGHT_Z6 } from '../helpers/constants.js'
 import { startMapServer, type ServerInstance } from '../helpers/map-server.js'
 import { createWrapper } from '../helpers/react.js'
+import { startThrottledProxy } from '../helpers/throttled-proxy.js'
 
 // ============================================
 // HELPERS
@@ -600,7 +601,7 @@ describe('Received Map Shares Hooks', () => {
 			expect(result.current.error).toHaveProperty('code', 'MAP_SHARE_NOT_FOUND')
 		})
 
-		it('should abort an in-progress download', async () => {
+		it('should abort an in-progress download', async (t) => {
 			// First render the hook to set up the store
 			const { result } = renderHook(
 				() => ({
@@ -612,7 +613,21 @@ describe('Received Map Shares Hooks', () => {
 			)
 
 			// Create and emit the share AFTER the store is listening
-			const mapShare = await createShare()
+			const share = await createShare()
+			// Throttle the transfer so the download cannot complete before abort
+			const proxy = await startThrottledProxy(t, {
+				targetPort: sender.remotePort,
+				bytesPerSecond: 64 * 1024,
+			})
+			const mapShare = {
+				...share,
+				mapShareUrls: share.mapShareUrls.map((url) => {
+					const proxied = new URL(url)
+					proxied.hostname = '127.0.0.1'
+					proxied.port = String(proxy.port)
+					return proxied.href
+				}),
+			}
 			act(() => {
 				mockClientApi.emit('map-share', mapShare)
 			})
@@ -622,11 +637,15 @@ describe('Received Map Shares Hooks', () => {
 				expect(result.current.shares).toHaveLength(1)
 			})
 
-			// Start download and immediately abort to minimize race condition
-			await act(async () => {
+			act(() => {
 				result.current.download.mutate({ shareId: mapShare.shareId })
-				// Small delay to let the store update to 'downloading'
-				await new Promise((resolve) => setTimeout(resolve, 10))
+			})
+
+			await waitFor(() => {
+				expect(result.current.shares[0]).toHaveProperty('status', 'downloading')
+			})
+
+			act(() => {
 				result.current.abort.mutate({ shareId: mapShare.shareId })
 			})
 
